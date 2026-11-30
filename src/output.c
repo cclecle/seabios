@@ -99,6 +99,64 @@ screen_putc(struct putcinfo *action, char c)
 
 static struct putcinfo screeninfo = { screen_putc };
 
+// True when 16-bit code runs in real or V86 mode at its usual segment.
+// The PnP BIOS (and APM) 16-bit protected mode entries run the same code
+// with a selector in CS: no real-mode INT 10h there.
+static int
+in_real_segment(void)
+{
+    return GET_SEG(CS) == SEG_BIOS;
+}
+
+// Show a character on the screen from 16-bit or 32-bit code (printf only
+// works in 32-bit code; disk and keyboard services after the boot menu run
+// in 16-bit code).
+static void
+rdscreen_putc(char c)
+{
+    if (MODE16) {
+        if (!in_real_segment())
+            // 16-bit protected mode: no real-mode INT 10h.
+            return;
+        // INT 10h teletype output, page 0, light grey.
+        asm volatile("int $0x10"
+                     : : "a"(0x0e00 | (u8)c), "b"(0x0007)
+                     : "cc", "memory", "ecx", "edx", "esi", "edi");
+        return;
+    }
+    if (MODESEGMENT)
+        // 32-bit segmented code: no screen output.
+        return;
+    struct bregs br;
+    memset(&br, 0, sizeof(br));
+    br.flags = F_IF;
+    br.ah = 0x0e;
+    br.al = c;
+    br.bl = 0x07;
+    call16_int(0x10, &br);
+}
+
+void
+rdscreen_puts(const char *s)
+{
+    for (;; s++) {
+        char c = GET_GLOBAL(*(u8*)s);
+        if (!c)
+            break;
+        if (c == '\n')
+            rdscreen_putc('\r');
+        rdscreen_putc(c);
+    }
+}
+
+void
+rdscreen_hex(u32 val, int digits)
+{
+    while (digits--) {
+        u8 d = (val >> (digits * 4)) & 0xf;
+        rdscreen_putc(d < 10 ? '0' + d : 'a' + d - 10);
+    }
+}
 
 /****************************************************************
  * Xprintf code

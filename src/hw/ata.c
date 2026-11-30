@@ -582,6 +582,32 @@ ata_process_op(struct disk_op_s *op)
 
 #define CDROM_CDB_SIZE 12
 
+// What the drive answered to a failed ATAPI command: internal error code,
+// ATA status and error register (sense key in bits 7-4).
+struct atapi_err_s {
+    u8 ret, status, err;
+};
+
+static int atapi_send_op(struct disk_op_s *op, struct atapi_err_s *e);
+
+// Low-level atapi command transmit function.
+int
+ata_atapi_process_op(struct disk_op_s *op)
+{
+    if (! CONFIG_ATA)
+        return 0;
+
+    if (op->command == CMD_WRITE || op->command == CMD_FORMAT)
+        return DISK_RET_EWRITEPROTECT;
+    struct atapi_err_s e;
+    int ret = atapi_send_op(op, &e);
+    if (!ret || op->command != CMD_READ)
+        return ret;
+    dprintf(1, "atapi read lba %d failed: status %x error %x code %x\n"
+            , (u32)op->lba, e.status, e.err, e.ret);
+    return ret;
+}
+
 // Read the data phase of an ATAPI packet command in PIO mode, honouring the
 // byte count the drive reports in the cylinder registers for each DRQ
 // block. A drive may hand over less than the limit given in the command
@@ -628,15 +654,10 @@ atapi_pio_read(struct disk_op_s *op, u16 iobase1, u16 iobase2, int blocksize)
     return 0;
 }
 
-// Low-level atapi command transmit function.
-int
-ata_atapi_process_op(struct disk_op_s *op)
+static int
+atapi_send_op(struct disk_op_s *op, struct atapi_err_s *e)
 {
-    if (! CONFIG_ATA)
-        return 0;
-
-    if (op->command == CMD_WRITE || op->command == CMD_FORMAT)
-        return DISK_RET_EWRITEPROTECT;
+    e->ret = e->status = e->err = 0;
     u8 cdbcmd[CDROM_CDB_SIZE];
     int blocksize = scsi_fill_cmd(op, cdbcmd, sizeof(cdbcmd));
     if (blocksize < 0)
@@ -679,6 +700,7 @@ ata_atapi_process_op(struct disk_op_s *op)
         if (err != 0x20)
             dprintf(6, "send_atapi_cmd : read error (status=%02x err=%02x)\n"
                     , status, err);
+        e->err = err;
         ret = -2;
         goto fail;
     }
@@ -693,6 +715,10 @@ ata_atapi_process_op(struct disk_op_s *op)
     }
 
 fail:
+    if (ret) {
+        e->ret = ret;
+        e->status = inb(iobase1 + ATA_CB_STAT);
+    }
     // Enable interrupts
     outb(ATA_CB_DC_HD15, iobase2+ATA_CB_DC);
     if (ret)
