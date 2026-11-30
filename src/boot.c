@@ -855,6 +855,9 @@ bcv_prepboot(void)
     // If nothing added a floppy/hd boot - add it manually.
     add_bev(IPL_TYPE_FLOPPY, 0);
     add_bev(IPL_TYPE_HARDDISK, 0);
+
+    // Hard disk types in CMOS, for operating systems that check them.
+    cmos_hd_types();
 }
 
 
