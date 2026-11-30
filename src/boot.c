@@ -682,6 +682,9 @@ get_keystroke(int msec)
 
 #define DEFAULT_BOOTMENU_WAIT 2500
 
+// F2 or DEL opens the CMOS setup.
+#define SETUP_KEY(sc) (CONFIG_CMOS_SETUP && ((sc) == 0x3c || (sc) == 0x53))
+
 static const char menuchars[] = {
     '1', '2', '3', '4', '5', '6', '7', '8', '9',
     'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',
@@ -716,12 +719,18 @@ interactive_bootmenu(void)
             ;
 
         char *bootmsg = romfile_loadfile("etc/boot-menu-message", NULL);
-        printf("%s", bootmsg ?: "\nPress ESC for boot menu.\n\n");
+        printf("%s", bootmsg ?: (cmos_setup_available()
+                                 ? "\nPress ESC for boot menu, F2/DEL for setup.\n\n"
+                                 : "\nPress ESC for boot menu.\n\n"));
         free(bootmsg);
 
         enable_bootsplash();
         scan_code = get_keystroke(menutime);
         disable_bootsplash();
+        if (SETUP_KEY(scan_code)) {
+            cmos_setup();
+            return;
+        }
         if (scan_code != menukey)
             return;
     }
@@ -771,6 +780,8 @@ interactive_bootmenu(void)
             printf("\n");
             return;
         }
+        if (SETUP_KEY(scan_code) && cmos_setup())
+            return;
 
         maxmenu = 0;
         hlist_for_each_entry(pos, &BootList, node) {
