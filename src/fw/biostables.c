@@ -308,7 +308,8 @@ copy_smbios_21(void *pos)
         return;
     if (checksum(pos, 0x10) != 0)
         return;
-    if (memcmp(p->intermediate_anchor_string, "_DMI_", 5))
+    if (!smbios_anchor_is(p->intermediate_anchor_string,
+                          SMBIOS_DMI_ANCHOR_HEAD, SMBIOS_DMI_ANCHOR_TAIL))
         return;
     if (checksum(pos+0x10, p->length-0x10) != 0)
         return;
@@ -320,7 +321,8 @@ static struct smbios_30_entry_point *SMBios30Addr;
 static int
 valid_smbios_30_signature(struct smbios_30_entry_point *p)
 {
-    return !memcmp(p->signature, "_SM3_", 5);
+    return smbios_anchor_is(p->signature, SMBIOS_30_ANCHOR_HEAD,
+                            SMBIOS_30_ANCHOR_TAIL);
 }
 
 void

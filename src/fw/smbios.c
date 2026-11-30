@@ -42,7 +42,8 @@ smbios_21_entry_point_setup(u16 max_structure_size,
     ep.smbios_major_version = 2;
     ep.smbios_minor_version = 4;
     ep.max_structure_size = max_structure_size;
-    memcpy(ep.intermediate_anchor_string, "_DMI_", 5);
+    smbios_anchor_set(ep.intermediate_anchor_string,
+                      SMBIOS_DMI_ANCHOR_HEAD, SMBIOS_DMI_ANCHOR_TAIL);
 
     ep.structure_table_length = structure_table_length;
     ep.structure_table_address = (u32)finaltable;
