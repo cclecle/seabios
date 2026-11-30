@@ -462,6 +462,38 @@ static int DefaultCDPrio     = 102;
 static int DefaultHDPrio     = 103;
 static int DefaultBEVPrio    = 104;
 
+// Boot order by device class from coreboot CMOS options boot1..boot4
+// (CONFIG_CMOS_SETUP). Classes: 0 floppy, 1 CD, 2 hard disk, 3 network
+// (BEV), 4 off. Value v of bootN selects class (v + N - 1) % 5, so all
+// zeros give floppy, CD, hard disk, network. BootClassRank[] holds the
+// position of each class (the first bootN naming it), 4 when none does:
+// such devices only boot when picked in the boot menu.
+#define CLASS_OFF   4
+#define CLASS_PRIO  10000
+static int CmosBootOrder;
+static u8 BootClassRank[4];
+
+static void
+loadCmosBootOrder(void)
+{
+    static const char * const names[] = { "boot1", "boot2", "boot3", "boot4" };
+    int v[4], i;
+    if (!cmos_option_values(names, v, 4))
+        return;
+    for (i = 0; i < 4; i++)
+        if (v[i] < 0)
+            return;
+    memset(BootClassRank, CLASS_OFF, sizeof(BootClassRank));
+    for (i = 3; i >= 0; i--) {
+        int c = v[i] > CLASS_OFF ? CLASS_OFF : (v[i] + i) % 5;
+        if (c != CLASS_OFF)
+            BootClassRank[c] = i;
+    }
+    dprintf(1, "CMOS boot order ranks: %d %d %d %d\n", BootClassRank[0]
+            , BootClassRank[1], BootClassRank[2], BootClassRank[3]);
+    CmosBootOrder = 1;
+}
+
 void
 boot_init(void)
 {
@@ -492,6 +524,7 @@ boot_init(void)
     BootRetryTime = romfile_loadint("etc/boot-fail-wait", 60*1000);
 
     loadBootOrder();
+    loadCmosBootOrder();
     loadBiosGeometry();
 }
 
@@ -521,11 +554,37 @@ static struct hlist_head BootList VARVERIFY32INIT;
 #define IPL_TYPE_BCV         0x81
 #define IPL_TYPE_HALT        0xf0
 
+// Position of an entry type's class in the CMOS boot order; other types
+// (CBFS, HALT) come after the classes.
+static int
+boot_class_rank(int type)
+{
+    switch (type) {
+    case IPL_TYPE_FLOPPY:   return BootClassRank[0];
+    case IPL_TYPE_CDROM:    return BootClassRank[1];
+    case IPL_TYPE_HARDDISK:
+    case IPL_TYPE_BCV:      return BootClassRank[2];
+    case IPL_TYPE_BEV:      return BootClassRank[3];
+    }
+    return CLASS_OFF;
+}
+
+// Entry of a class the CMOS boot order leaves out, not picked in the menu.
+static int
+boot_off(struct bootentry_s *be)
+{
+    return CmosBootOrder && be->priority && be->type != IPL_TYPE_CBFS
+        && be->type != IPL_TYPE_HALT && boot_class_rank(be->type) == CLASS_OFF;
+}
+
 static void
 bootentry_add(int type, int prio, u32 data, const char *desc)
 {
     if (! CONFIG_BOOT)
         return;
+    // CMOS boot order first, the bootorder file within a class.
+    if (CmosBootOrder)
+        prio += boot_class_rank(type) * CLASS_PRIO;
     struct bootentry_s *be = malloc_tmp(sizeof(*be));
     if (!be) {
         warn_noalloc();
@@ -840,32 +899,41 @@ bcv_prepboot(void)
 
     // Map drives and populate BEV list
     struct bootentry_s *pos;
+    // Drives of a class the CMOS boot order leaves out are still mapped,
+    // but get no boot vector.
     hlist_for_each_entry(pos, &BootList, node) {
+        int off = boot_off(pos);
         switch (pos->type) {
         case IPL_TYPE_BCV:
             call_bcv(pos->vector.seg, pos->vector.offset);
-            add_bev(IPL_TYPE_HARDDISK, 0);
+            if (!off)
+                add_bev(IPL_TYPE_HARDDISK, 0);
             break;
         case IPL_TYPE_FLOPPY:
             map_floppy_drive(pos->drive);
-            add_bev(IPL_TYPE_FLOPPY, 0);
+            if (!off)
+                add_bev(IPL_TYPE_FLOPPY, 0);
             break;
         case IPL_TYPE_HARDDISK:
             map_hd_drive(pos->drive);
-            add_bev(IPL_TYPE_HARDDISK, 0);
+            if (!off)
+                add_bev(IPL_TYPE_HARDDISK, 0);
             break;
         case IPL_TYPE_CDROM:
             map_cd_drive(pos->drive);
             // NO BREAK
         default:
-            add_bev(pos->type, pos->data);
+            if (!off)
+                add_bev(pos->type, pos->data);
             break;
         }
     }
 
     // If nothing added a floppy/hd boot - add it manually.
-    add_bev(IPL_TYPE_FLOPPY, 0);
-    add_bev(IPL_TYPE_HARDDISK, 0);
+    if (boot_class_rank(IPL_TYPE_FLOPPY) != CLASS_OFF)
+        add_bev(IPL_TYPE_FLOPPY, 0);
+    if (boot_class_rank(IPL_TYPE_HARDDISK) != CLASS_OFF)
+        add_bev(IPL_TYPE_HARDDISK, 0);
 
     // Hard disk types in CMOS, for operating systems that check them.
     cmos_hd_types();
