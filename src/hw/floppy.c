@@ -354,7 +354,17 @@ floppy_enable_controller(void)
         if (ret)
             return ret;
     }
-    return DISK_RET_SUCCESS;
+
+    // Then, as the IBM 300GL BIOS does after every reset: set the data rate
+    // (500 kbit/s, media sense changes it later), let it settle, and send
+    // SPECIFY. Step rate and head times are undefined after a reset on real
+    // controllers, and SPECIFY is only accepted once the controller is out
+    // of reset.
+    outb(0x00, PORT_FD_DIR);
+    msleep(2);
+    param[0] = FLOPPY_SPECIFY1;
+    param[1] = FLOPPY_SPECIFY2;
+    return floppy_pio(FC_SPECIFY, param);
 }
 
 // Activate a drive and send a command to it.
@@ -493,10 +503,32 @@ floppy_prep(struct drive_s *drive_gf, u8 cylinder)
     u8 floppyid = GET_GLOBALFLAT(drive_gf->cntl_id);
     if (!(GET_BDA(floppy_recalibration_status) & (1<<floppyid)) ||
         !(GET_BDA(floppy_media_state[floppyid]) & FMS_MEDIA_DRIVE_ESTABLISHED)) {
-        // Recalibrate drive.
+        // Recalibrate drive (this enables the controller first if needed,
+        // which also sends SPECIFY).
         int ret = floppy_drive_recal(floppyid);
         if (ret)
             return ret;
+
+        // No disk: the drive clears its "disk changed" line (DIR bit 7)
+        // on a head step only when a disk is in. Step out and back once
+        // (a recalibrate at track 0 does not step) and give up at once if
+        // it stays set, as an AT BIOS does ("not ready"), instead of
+        // trying to read sector IDs at every data rate.
+        if (inb(PORT_FD_DIR) & 0x80) {
+            u8 param[2];
+            param[0] = floppyid;
+            param[1] = 1;
+            ret = floppy_drive_pio(floppyid, FC_SEEK, param);
+            if (ret)
+                return ret;
+            param[1] = 0;
+            ret = floppy_drive_pio(floppyid, FC_SEEK, param);
+            if (ret)
+                return ret;
+            SET_BDA(floppy_track[floppyid], 0);
+            if (inb(PORT_FD_DIR) & 0x80)
+                return DISK_RET_ETIMEOUT;
+        }
 
         // Sense media.
         ret = floppy_media_sense(drive_gf);
