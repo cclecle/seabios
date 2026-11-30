@@ -52,6 +52,7 @@
 // Control register bits.
 #define I8042_CTR_KBDINT        0x01
 #define I8042_CTR_AUXINT        0x02
+#define I8042_CTR_SYSFLAG       0x04
 #define I8042_CTR_IGNKEYLOCK    0x08
 #define I8042_CTR_KBDDIS        0x10
 #define I8042_CTR_AUXDIS        0x20

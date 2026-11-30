@@ -208,7 +208,10 @@ ps2_sendbyte(int aux, u8 command, int timeout)
     return 0;
 }
 
-u8 Ps2ctr VARLOW = I8042_CTR_KBDDIS | I8042_CTR_AUXDIS;
+// The system flag (bit 2) is set by every PC BIOS once POST is done; some
+// keyboard controllers (SMSC FDC37C67x on the IBM 300GL) ignore the
+// keyboard while it is clear.
+u8 Ps2ctr VARLOW = I8042_CTR_KBDDIS | I8042_CTR_AUXDIS | I8042_CTR_SYSFLAG;
 
 static int
 __ps2_command(int aux, int command, u8 *param)
@@ -449,6 +452,11 @@ ps2_check_event(void)
 static void
 ps2_keyboard_setup(void *data)
 {
+    // Set the system flag first, with the keyboard interface enabled and
+    // interrupts off, so the controller passes the keyboard's bytes on.
+    u8 ctr = I8042_CTR_AUXDIS | I8042_CTR_SYSFLAG;
+    i8042_command(I8042_CMD_CTL_WCTR, &ctr);
+
     // flush incoming keys (also verifies port is likely present)
     int ret = i8042_flush();
     if (ret)
@@ -517,7 +525,7 @@ ps2_keyboard_setup(void *data)
         return;
 
     // Keyboard Mode: disable mouse, scan code convert, enable kbd IRQ
-    Ps2ctr = (I8042_CTR_AUXDIS | I8042_CTR_XLATE
+    Ps2ctr = (I8042_CTR_AUXDIS | I8042_CTR_XLATE | I8042_CTR_SYSFLAG
               | (CONFIG_HARDWARE_IRQ ? I8042_CTR_KBDINT : 0));
 
     /* Enable keyboard */
