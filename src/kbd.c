@@ -595,5 +595,16 @@ process_key(u8 key)
             return;
         key = br.eax;
     }
+
+    // Acknowledge (FA) and resend (FE) are answers to a command, not keys:
+    // set the BIOS data area flags (40:97 bit 4 / bit 5) that DOS programs
+    // sending keyboard commands themselves wait for, as the IBM AT BIOS
+    // does (the IBM 300GL BIOS at F000:B451). MS-DOS KEYB sets the LEDs this
+    // way when it loads; without the flag it hangs.
+    if (key == 0xfa || key == 0xfe) {
+        u8 flags = GET_BDA(kbd_led);
+        SET_BDA(kbd_led, flags | (key == 0xfa ? 0x10 : 0x20));
+        return;
+    }
     __process_key(key);
 }
