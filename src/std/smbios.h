@@ -4,6 +4,29 @@
 #include "types.h" // u32
 
 #define SMBIOS_21_SIGNATURE 0x5f4d535f // "_SM_"
+// The 5-byte anchors "_DMI_" and "_SM3_" as their first four bytes and
+// their last one. Never write them as string literals: literals can end
+// up in the runtime F-segment, and programs that scan it byte by byte
+// take a stray "_DMI_" there for a legacy DMI entry point (AIDA64 5.50
+// on Windows 98 reads a table at "BIOS" of length "SM", and its driver
+// faults on that page-crossing read).
+#define SMBIOS_DMI_ANCHOR_HEAD 0x494d445f // "_DMI"
+#define SMBIOS_DMI_ANCHOR_TAIL '_'
+#define SMBIOS_30_ANCHOR_HEAD 0x334d535f // "_SM3"
+#define SMBIOS_30_ANCHOR_TAIL '_'
+
+static inline int
+smbios_anchor_is(const char *s, u32 head, char tail)
+{
+    return *(u32*)s == head && s[4] == tail;
+}
+
+static inline void
+smbios_anchor_set(char *s, u32 head, char tail)
+{
+    *(u32*)s = head;
+    s[4] = tail;
+}
 
 /* SMBIOS entry point -- must be written to a 16-bit aligned address
    between 0xf0000 and 0xfffff.
