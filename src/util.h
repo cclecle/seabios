@@ -66,6 +66,7 @@ char *cdrom_media_info(struct drive_s *drive_g);
 // cmos_setup.c
 int cmos_option_values(const char * const *names, int *vals, int n);
 int cmos_option(const char *name, int def);
+void cmos_boot_successful(void);
 int cmos_setup_available(void);
 int cmos_setup(void);
 

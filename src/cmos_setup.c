@@ -275,6 +275,38 @@ cmos_option(const char *name, int def)
     return v;
 }
 
+// coreboot's start counter (option reboot_counter, CMOS_OPTION_FAILSAFE):
+// coreboot counts every start early in romstage and, after a few starts
+// in a row that did not get here, loads the default options. Called when
+// the boot menu prompt shows (or before booting without a prompt), so a
+// video BIOS, keyboard or SeaBIOS failure counts as a failed start. The
+// counter lies outside the option checksum, which stays unchanged.
+void
+cmos_boot_successful(void)
+{
+    if (!CONFIG_CMOS_SETUP)
+        return;
+    u32 *tab = cm_load_table(), *r;
+    if (!tab)
+        return;
+    for (r = CmFirst; r < CmEnd; r = NEXTREC(r)) {
+        if (!cm_visible(r) || strcmp((char*)&r[6], "reboot_counter"))
+            continue;
+        int first = r[2] / 8, last = (r[2] + r[3] - 1) / 8, b;
+        if (CkLoc >= 0 && first <= CkEnd && last >= CkStart)
+            break;
+        u8 cm[0x80];
+        cm_read_cmos(cm);
+        if (!cm_get_field(cm, r))
+            break;
+        cm_set_field(cm, r, 0);
+        for (b = first; b <= last; b++)
+            rtc_write(b, cm[b]);
+        break;
+    }
+    free(tab);
+}
+
 int
 cmos_setup_available(void)
 {

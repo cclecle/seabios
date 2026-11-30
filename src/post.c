@@ -223,6 +223,8 @@ maininit(void)
     // Allow user to modify overall boot order.
     interactive_bootmenu();
     wait_threads();
+    // A successful start also when no boot menu prompt was shown.
+    cmos_boot_successful();
 
     // Prepare for boot.
     prepareboot();

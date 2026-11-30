@@ -802,6 +802,8 @@ interactive_bootmenu(void)
                                  ? "\nPress ESC for boot menu, F2/DEL for setup.\n\n"
                                  : "\nPress ESC for boot menu.\n\n"));
         free(bootmsg);
+        // Video, keyboard and SeaBIOS work: a successful start.
+        cmos_boot_successful();
 
         enable_bootsplash();
         scan_code = get_keystroke(menutime);
