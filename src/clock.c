@@ -44,12 +44,16 @@ clock_setup(void)
     SET_BDA(timer_counter, ticks % TICKS_PER_DAY);
 
     // Setup Century storage
-    if (CONFIG_QEMU) {
-        Century = rtc_read(CMOS_CENTURY);
+    u8 century = rtc_read(CMOS_CENTURY);
+    if (CONFIG_QEMU || century == 0x19 || century == 0x20) {
+        // The AT century byte (32h), when it holds a valid century.
+        Century = century;
     } else {
-        // Infer current century from the year.
+        // Infer the century from the year, with the DOS-era pivot: 80-99
+        // are 19xx, 00-79 are 20xx. An RTC that lost its date (weak CMOS
+        // battery) reads 1 January 1980, which must not become 2080.
         u8 year = rtc_read(CMOS_RTC_YEAR);
-        if (year > 0x80)
+        if (year >= 0x80)
             Century = 0x19;
         else
             Century = 0x20;
@@ -178,6 +182,9 @@ handle_1a05(struct bregs *regs)
     rtc_write(CMOS_RTC_MONTH, regs->dh);
     rtc_write(CMOS_RTC_DAY_MONTH, regs->dl);
     SET_LOW(Century, regs->ch);
+    // Keep the century in the AT century byte too, so the date survives a
+    // reboot whatever the two-digit year.
+    rtc_write(CMOS_CENTURY, regs->ch);
     // clear halt-clock bit
     u8 val8 = rtc_read(CMOS_STATUS_B) & ~RTC_B_SET;
     rtc_write(CMOS_STATUS_B, val8);
