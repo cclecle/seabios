@@ -771,6 +771,12 @@ interactive_bootmenu(void)
     }
 
     int menutime = romfile_loadint("etc/boot-menu-wait", DEFAULT_BOOTMENU_WAIT);
+    // CMOS boot_menu_wait (coreboot option table): value 0 keeps the wait
+    // above; there is no "no wait" choice, so F2/DEL always reach the setup.
+    static const int cmoswait[] = { 0, 1000, 2000, 3000, 5000, 10000 };
+    int cw = cmos_option("boot_menu_wait", 0);
+    if (cw > 0 && cw < ARRAY_SIZE(cmoswait))
+        menutime = cmoswait[cw];
     int menukey = romfile_loadint("etc/boot-menu-key", 1);
     int scan_code;
     if (menutime >= 0) {

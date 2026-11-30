@@ -27,6 +27,11 @@ kbd_init(void)
 
     SET_BDA(kbd_buf_end_offset
             , x + FIELD_SIZEOF(struct bios_data_area_s, kbd_buf));
+
+    // CMOS numlock (coreboot option table): NumLock on at boot. The LEDs
+    // follow at the first INT 16h call (set_leds).
+    if (cmos_option("numlock", 0) == 1)
+        SET_BDA(kbd_flag0, GET_BDA(kbd_flag0) | KF0_NUMACTIVE);
 }
 
 u8

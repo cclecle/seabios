@@ -544,6 +544,25 @@ ps2_keyboard_setup(void *data)
     if (ret)
         return;
 
+    // CMOS typematic_rate / typematic_delay (coreboot option table). Value
+    // 0 of both is the keyboard's own default (10.9 cps, 500 ms): nothing
+    // is sent then. Typematic byte: bits 6:5 delay, bits 4:0 rate.
+    static const u8 rates[] = { 0x0b, 0x00, 0x02, 0x04, 0x08, 0x0a, 0x0f, 0x12 };
+    static const u8 delays[] = { 1, 0, 2, 3 };
+    int rate = cmos_option("typematic_rate", 0);
+    int delay = cmos_option("typematic_delay", 0);
+    if ((rate > 0 && rate < ARRAY_SIZE(rates))
+        || (delay > 0 && delay < ARRAY_SIZE(delays))) {
+        if (rate < 0 || rate >= ARRAY_SIZE(rates))
+            rate = 0;
+        if (delay < 0 || delay >= ARRAY_SIZE(delays))
+            delay = 0;
+        param[0] = rates[rate] | (delays[delay] << 5);
+        ret = ps2_kbd_command(ATKBD_CMD_SETREP, param);
+        dprintf(1, "PS2 keyboard typematic %02x: %s\n", param[0]
+                , ret ? "failed" : "ok");
+    }
+
     dprintf(1, "PS2 keyboard initialized\n");
 }
 

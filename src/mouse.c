@@ -13,11 +13,20 @@
 #include "stacks.h" // stack_hop_back
 #include "util.h" // mouse_init
 
+// CMOS ps2_mouse Disable (coreboot option table): no pointing device for
+// the BIOS, INT 15h C2h fails as without a mouse.
+u8 MouseOff VARFSEG;
+
 void
 mouse_init(void)
 {
     if (! CONFIG_MOUSE)
         return;
+    if (cmos_option("ps2_mouse", 0) == 1) {
+        dprintf(1, "PS/2 mouse off (CMOS ps2_mouse)\n");
+        MouseOff = 1;
+        return;
+    }
     dprintf(3, "init mouse\n");
     // pointing device installed
     set_equipment_flags(0x04, 0x04);
@@ -258,6 +267,10 @@ handle_15c2(struct bregs *regs)
 
     if (! CONFIG_MOUSE) {
         set_code_invalid(regs, RET_EUNSUPPORTED);
+        return;
+    }
+    if (GET_GLOBAL(MouseOff)) {
+        set_code_invalid(regs, RET_EINTERFACE);
         return;
     }
 

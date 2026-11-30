@@ -153,6 +153,12 @@ floppy_setup(void)
 
     if (! CONFIG_FLOPPY)
         return;
+    // CMOS floppy Disable (coreboot option table): coreboot turned the
+    // floppy controller off.
+    if (cmos_option("floppy", 0) == 1) {
+        dprintf(1, "floppy controller off (CMOS floppy)\n");
+        return;
+    }
     dprintf(3, "init floppy drives\n");
 
     if (CONFIG_QEMU) {

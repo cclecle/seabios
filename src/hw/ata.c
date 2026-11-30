@@ -811,6 +811,30 @@ static const u8 piix4_pio_timing[5][2] = {
 // Slowest PIO timing that satisfies multiword DMA modes 0-2.
 static const u8 piix4_mwdma_pio[3] = { 0, 3, 4 };
 
+// CMOS options of the PIIX4 drives (coreboot option table), by drive
+// number (channel * 2 + slave): ide_*_master/slave Disable hides a drive
+// from the BIOS; ide_*_mode limits its transfer mode.
+enum { IDE_MODE_AUTO, IDE_MODE_PIO, IDE_MODE_MWDMA };
+static u8 PiixDriveOff[4], PiixDriveMode[4];
+
+static void
+piix4_read_options(void)
+{
+    static const char * const names[8] = {
+        "ide_pri_master", "ide_pri_slave", "ide_sec_master", "ide_sec_slave",
+        "ide_pri_master_mode", "ide_pri_slave_mode",
+        "ide_sec_master_mode", "ide_sec_slave_mode",
+    };
+    int v[8], i;
+    if (!cmos_option_values(names, v, 8))
+        return;
+    for (i = 0; i < 4; i++) {
+        PiixDriveOff[i] = v[i] == 1;
+        PiixDriveMode[i] = v[4 + i] > 0 && v[4 + i] <= IDE_MODE_MWDMA
+            ? v[4 + i] : IDE_MODE_AUTO;
+    }
+}
+
 static int
 is_piix4_ide(struct pci_device *pci)
 {
@@ -887,8 +911,10 @@ piix4_setup_drive(struct atadrive_s *adrive, u16 *buffer, int isatapi)
     // DMA mode and the PIIX4 timings, as PC BIOSes do, and corrupts data
     // otherwise. The BIOS itself still transfers in PIO.
     int udma = -1, mwdma = -1;
-    if (CONFIG_ATA_PIIX4_DMA) {
-        udma = ata_best_udma(buffer);
+    int mode = PiixDriveMode[devid];
+    if (CONFIG_ATA_PIIX4_DMA && mode != IDE_MODE_PIO) {
+        if (mode != IDE_MODE_MWDMA)
+            udma = ata_best_udma(buffer);
         if (udma >= 0 && ata_set_xfer_mode(adrive, 0x40 | udma) < 0)
             udma = -1;
         if (udma < 0) {
@@ -1111,6 +1137,11 @@ ata_detect(void *data)
     int didreset = 0;
     u8 slave;
     for (slave=0; slave<=1; slave++) {
+        if (is_piix4_ide(chan_gf->pci_tmp)
+            && PiixDriveOff[chan_gf->chanid * 2 + slave]) {
+            dprintf(1, "ata%d-%d: off (CMOS)\n", chan_gf->ataid, slave);
+            continue;
+        }
         // Wait for not-bsy.
         u16 iobase1 = chan_gf->iobase1;
         int status = powerup_await_non_bsy(iobase1);
@@ -1230,7 +1261,12 @@ init_pciata(struct pci_device *pci, u8 prog_if)
         port2 = PORT_ATA1_CTRL_BASE;
         irq = IRQ_ATA1;
     }
-    init_controller(pci, 0, irq, port1, port2, master);
+    // A PIIX4 channel whose decoding coreboot turned off (CMOS ide_primary
+    // / ide_secondary): IDETIM bit 15.
+    if (!is_piix4_ide(pci) || (pci_config_readw(pci->bdf, PIIX4_IDETIM) & 0x8000))
+        init_controller(pci, 0, irq, port1, port2, master);
+    else
+        dprintf(1, "PIIX4 primary IDE channel off\n");
 
     if (prog_if & 4) {
         port1 = pci_enable_iobar(pci, PCI_BASE_ADDRESS_2);
@@ -1243,7 +1279,10 @@ init_pciata(struct pci_device *pci, u8 prog_if)
         port2 = PORT_ATA2_CTRL_BASE;
         irq = IRQ_ATA2;
     }
-    init_controller(pci, 1, irq, port1, port2, master ? master + 8 : 0);
+    if (!is_piix4_ide(pci) || (pci_config_readw(pci->bdf, PIIX4_IDETIM + 2) & 0x8000))
+        init_controller(pci, 1, irq, port1, port2, master ? master + 8 : 0);
+    else
+        dprintf(1, "PIIX4 secondary IDE channel off\n");
 }
 
 static void
@@ -1298,6 +1337,7 @@ ata_setup(void)
 
     dprintf(3, "init hard drives\n");
 
+    piix4_read_options();
     SpinupEnd = timer_calc(IDE_TIMEOUT);
     ata_scan();
 
