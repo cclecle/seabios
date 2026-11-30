@@ -883,20 +883,40 @@ boot_disk(u8 bootdrv, int checksig)
 {
     u16 bootseg = 0x07c0;
 
-    // Read sector
+    // Reset the drive, then read the boot sector up to 4 times with a reset
+    // after each failure, as the IBM 300GL BIOS (and the original IBM PC
+    // bootstrap) does: the first access to a floppy often fails.
     struct bregs br;
     memset(&br, 0, sizeof(br));
     br.flags = F_IF;
     br.dl = bootdrv;
-    br.es = bootseg;
-    br.ah = 2;
-    br.al = 1;
-    br.cl = 1;
+    br.ah = 0;
     call16_int(0x13, &br);
 
-    if (br.flags & F_CF) {
-        printf("Boot failed: could not read the boot disk\n\n");
-        return;
+    int tries;
+    for (tries = 1; ; tries++) {
+        memset(&br, 0, sizeof(br));
+        br.flags = F_IF;
+        br.dl = bootdrv;
+        br.es = bootseg;
+        br.ah = 2;
+        br.al = 1;
+        br.cl = 1;
+        call16_int(0x13, &br);
+        if (!(br.flags & F_CF))
+            break;
+        dprintf(1, "boot sector read failed (drive %x, status %x, try %d)\n"
+                , bootdrv, br.ah, tries);
+        if (tries >= 4) {
+            printf("Boot failed: could not read the boot disk (status %02x)"
+                   "\n\n", br.ah);
+            return;
+        }
+        memset(&br, 0, sizeof(br));
+        br.flags = F_IF;
+        br.dl = bootdrv;
+        br.ah = 0;
+        call16_int(0x13, &br);
     }
 
     if (checksig) {
