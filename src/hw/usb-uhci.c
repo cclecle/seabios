@@ -164,8 +164,10 @@ reset_uhci(struct usb_uhci_s *cntl, u16 bdf)
 {
     // XXX - don't reset if not needed.
 
-    // Reset PIRQ and SMI
-    pci_config_writew(bdf, USBLEGSUP, USBLEGSUP_RWC);
+    // Clear the legacy status bits and disable SMI generation, but keep
+    // the USB interrupt routed to PIRQD (USBPIRQDEN, the reset default):
+    // an OS that keeps the BIOS setup (Windows 9x) never re-enables it.
+    pci_config_writew(bdf, USBLEGSUP, USBLEGSUP_RWC | USBLEGSUP_PIRQEN);
 
     // Reset the HC
     outw(USBCMD_HCRESET, cntl->iobase + USBCMD);
