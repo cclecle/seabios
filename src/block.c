@@ -23,6 +23,7 @@
 #include "hw/nvme.h" // nvme_process_op
 #include "malloc.h" // malloc_low
 #include "output.h" // dprintf
+#include "romfile.h" // romfile_loadint
 #include "stacks.h" // call32
 #include "std/disk.h" // struct dpte_s
 #include "string.h" // checksum
@@ -267,6 +268,52 @@ map_hd_drive(struct drive_s *drive)
 
     // Fill "fdpt" structure.
     fill_fdpt(drive, hdid);
+}
+
+// Record the first two hard disks in the CMOS hard disk type bytes, as a
+// PC BIOS setup does: 12h (high nibble drive C, low nibble drive D; 0Fh =
+// extended type), 19h/1Ah extended types (47 = user defined), the drive C
+// user geometry at 1Bh-23h, and the checksum of 10h-2Dh at 2Eh/2Fh.
+// Windows 9x keeps a disk that CMOS reports absent in MS-DOS
+// compatibility mode (its IDE driver does not take it over).
+// Enabled by the CBFS file etc/cmos-hd-types (coreboot boards).
+void
+cmos_hd_types(void)
+{
+    ASSERT32FLAT();
+    if (!CONFIG_COREBOOT || !romfile_loadint("etc/cmos-hd-types", 0))
+        return;
+    u8 types = 0;
+    int i;
+    for (i = 0; i < 2; i++) {
+        struct drive_s *drive = getDrive(EXTTYPE_HD, i);
+        if (!drive) {
+            rtc_write(CMOS_DISK_DRIVE1_TYPE + i, 0);
+            continue;
+        }
+        types |= i ? 0x0f : 0xf0;
+        rtc_write(CMOS_DISK_DRIVE1_TYPE + i, 47);
+        if (i)
+            continue;
+        u16 cyl = drive->lchs.cylinder, heads = drive->lchs.head;
+        rtc_write(0x1b, cyl);
+        rtc_write(0x1c, cyl >> 8);
+        rtc_write(0x1d, heads);
+        rtc_write(0x1e, 0xff);              // write precompensation: none
+        rtc_write(0x1f, 0xff);
+        rtc_write(0x20, heads > 8 ? 0x08 : 0x00); // control byte
+        rtc_write(0x21, cyl);               // landing zone
+        rtc_write(0x22, cyl >> 8);
+        rtc_write(0x23, drive->lchs.sector);
+        dprintf(1, "CMOS: hard disk C type 47, %d/%d/%d\n"
+                , cyl, heads, drive->lchs.sector);
+    }
+    rtc_write(CMOS_DISK_DATA, types);
+    u16 sum = 0;
+    for (i = 0x10; i <= 0x2d; i++)
+        sum += rtc_read(i);
+    rtc_write(0x2e, sum >> 8);
+    rtc_write(0x2f, sum);
 }
 
 // Map a cd
