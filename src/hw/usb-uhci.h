@@ -36,6 +36,7 @@ int uhci_poll_intr(struct usb_pipe *p, void *data);
 /* Legacy support register */
 #define USBLEGSUP               0xc0
 #define   USBLEGSUP_RWC         0x8f00  /* the R/WC bits */
+#define   USBLEGSUP_PIRQEN      0x2000  /* USB interrupt routed to PIRQD */
 
 /* Command register */
 #define USBCMD          0
