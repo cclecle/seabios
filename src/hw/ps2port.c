@@ -460,6 +460,10 @@ ps2_check_event(void)
  * Setup
  ****************************************************************/
 
+// Boot summary: what the set-up found (32-bit POST only).
+u8 Ps2KbdFound, Ps2MouseFound;
+static u8 Ps2CtlOk;
+
 static void
 ps2_keyboard_setup(void *data)
 {
@@ -493,6 +497,8 @@ ps2_keyboard_setup(void *data)
         dprintf(1, "i8042 self test failed (got %x not 0x55)\n", param[0]);
         return;
     }
+
+    Ps2CtlOk = 1;
 
     // Controller keyboard test.
     ret = i8042_command(I8042_CMD_KBD_TEST, param);
@@ -564,6 +570,33 @@ ps2_keyboard_setup(void *data)
     }
 
     dprintf(1, "PS2 keyboard initialized\n");
+    Ps2KbdFound = 1;
+}
+
+// Boot summary: is a PS/2 mouse there? It must answer "get device ID"
+// with a mouse ID (0 standard, 3 wheel, 4 five buttons). Not asked when
+// the CMOS setup turned the mouse off (mouse.c).
+static void
+ps2_mouse_probe(void)
+{
+    if (cmos_option("ps2_mouse", 0) == 1) {
+        Ps2MouseFound = 2;
+        return;
+    }
+    u8 param[2];
+    int ret = ps2_command(1, PSMOUSE_CMD_GETID, param);
+    if (!ret && (param[0] == 0x00 || param[0] == 0x03 || param[0] == 0x04))
+        Ps2MouseFound = 1;
+    dprintf(1, "PS2 mouse %s (ret %d id %x)\n"
+            , Ps2MouseFound ? "found" : "absent", ret, param[0]);
+}
+
+static void
+ps2_setup(void *data)
+{
+    ps2_keyboard_setup(data);
+    if (CONFIG_BOOT_SUMMARY && Ps2CtlOk)
+        ps2_mouse_probe();
 }
 
 void
@@ -581,5 +614,5 @@ ps2port_setup(void)
     enable_hwirq(1, FUNC16(entry_09));
     enable_hwirq(12, FUNC16(entry_74));
 
-    run_thread(ps2_keyboard_setup, NULL);
+    run_thread(ps2_setup, NULL);
 }

@@ -74,6 +74,16 @@ endchoice
             by the CBFS file cmos_layout.bin, then hard-resets. SeaBIOS also
             takes its own options from there (boot order, boot menu wait,
             floppy, IDE drives, PS/2 mouse, USB, keyboard).
+    config BOOT_SUMMARY
+        depends on BOOTMENU
+        bool "Hardware summary above the boot menu prompt"
+        default n
+        help
+            Before the boot menu prompt, list the hardware one item per
+            line: the text lines coreboot leaves in CBMEM (CPU, memory) or
+            the file etc/boot-summary, keyboard and mouse, IDE drives and
+            the PCI devices (bridges and south bridge functions left out).
+            Asks the PS/2 port for a mouse at start-up.
     config BOOTORDER
         depends on BOOT
         bool "Boot ordering"

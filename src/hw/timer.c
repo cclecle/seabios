@@ -52,6 +52,16 @@
 u32 TimerKHz VARFSEG = DIV_ROUND_UP(PMTIMER_HZ, 1000 * PMTIMER_TO_PIT);
 u16 TimerPort VARFSEG = PORT_PIT_COUNTER0;
 u8 ShiftTSC VARFSEG;
+// CPU clock measured at TSC calibration (kHz), kept when the PM timer
+// later replaces the TSC as time source (boot summary).
+u32 CpuKHz;
+
+// The CPU clock in MHz, to the nearest MHz.
+u32
+cpu_mhz(void)
+{
+    return (CpuKHz + 500) / 1000;
+}
 
 
 /****************************************************************
@@ -93,8 +103,9 @@ tsctimer_setup(void)
     }
     TimerKHz = DIV_ROUND_UP((u32)t, 1000 * PMTIMER_TO_PIT);
     TimerPort = 0;
+    CpuKHz = TimerKHz << ShiftTSC;
 
-    dprintf(1, "CPU Mhz=%u\n", (TimerKHz << ShiftTSC) / 1000);
+    dprintf(1, "CPU Mhz=%u\n", cpu_mhz());
 }
 
 // Setup internal timers.
@@ -130,8 +141,9 @@ tsctimer_setfreq(u32 khz, const char *src)
         TimerKHz = (TimerKHz + 1) >> 1;
     }
     TimerPort = 0;
+    CpuKHz = khz;
 
-    dprintf(1, "CPU Mhz=%u (%s)\n", (TimerKHz << ShiftTSC) / 1000, src);
+    dprintf(1, "CPU Mhz=%u (%s)\n", cpu_mhz(), src);
 }
 
 void

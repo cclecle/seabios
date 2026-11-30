@@ -797,6 +797,7 @@ interactive_bootmenu(void)
         while (get_keystroke(0) >= 0)
             ;
 
+        boot_summary();
         char *bootmsg = romfile_loadfile("etc/boot-menu-message", NULL);
         printf("%s", bootmsg ?: (cmos_setup_available()
                                  ? "\nPress ESC for boot menu, F2/DEL for setup.\n\n"

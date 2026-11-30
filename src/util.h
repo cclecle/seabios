@@ -27,6 +27,12 @@ void boot_add_hd(struct drive_s *drive_g, const char *desc, int prio);
 void boot_add_cd(struct drive_s *drive_g, const char *desc, int prio);
 void boot_add_cbfs(void *data, const char *desc, int prio);
 void interactive_bootmenu(void);
+
+// bootsummary.c
+void boot_summary_ide(int chan, int slave, const char *model, u64 sectors
+                      , int atapi);
+void boot_summary(void);
+
 void bcv_prepboot(void);
 u8 is_bootprio_strict(void);
 struct pci_device;
@@ -190,6 +196,7 @@ int sdcard_process_op(struct disk_op_s *op);
 void sdcard_setup(void);
 
 // hw/timer.c
+u32 cpu_mhz(void);
 void timer_setup(void);
 void pmtimer_setup(u16 ioport);
 void tsctimer_setfreq(u32 khz, const char *src);

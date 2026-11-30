@@ -835,6 +835,9 @@ init_drive_atapi(struct atadrive_s *dummy, u16 *buffer)
                           , ata_extract_version(buffer)
                           , (iscd ? "DVD/CD" : "Device"));
     dprintf(1, "%s\n", desc);
+    if (adrive->chan_gf->ataid < 2)
+        boot_summary_ide(adrive->chan_gf->chanid, adrive->slave, model, 0
+                         , iscd ? 1 : 2);
 
     // fill cdidmap
     if (iscd) {
@@ -892,6 +895,9 @@ init_drive_ata(struct atadrive_s *dummy, u16 *buffer)
                           , ata_extract_version(buffer)
                           , (u32)adjsize, adjprefix);
     dprintf(1, "%s\n", desc);
+    if (adrive->chan_gf->ataid < 2)
+        boot_summary_ide(adrive->chan_gf->chanid, adrive->slave, model
+                         , sectors, 0);
 
     int prio = bootprio_find_ata_device(adrive->chan_gf->pci_tmp,
                                         adrive->chan_gf->chanid,
