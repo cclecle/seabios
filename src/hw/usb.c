@@ -503,6 +503,12 @@ usb_setup(void)
     ASSERT32FLAT();
     if (! CONFIG_USB)
         return;
+    // CMOS usb_legacy Disable (coreboot option table): no USB keyboard,
+    // mouse or disk support in the BIOS.
+    if (cmos_option("usb_legacy", 0) == 1) {
+        dprintf(1, "USB off in the BIOS (CMOS usb_legacy)\n");
+        return;
+    }
     dprintf(3, "init usb\n");
     usb_time_sigatt = romfile_loadint("etc/usb-time-sigatt", USB_TIME_SIGATT);
     xhci_setup();

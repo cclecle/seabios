@@ -945,6 +945,10 @@ ata_detect(void *data)
     int didreset = 0;
     u8 slave;
     for (slave=0; slave<=1; slave++) {
+        if (piix4_drive_off(chan_gf, slave)) {
+            dprintf(1, "ata%d-%d: off (CMOS)\n", chan_gf->ataid, slave);
+            continue;
+        }
         // Wait for not-bsy.
         u16 iobase1 = chan_gf->iobase1;
         int status = powerup_await_non_bsy(iobase1);
@@ -1064,7 +1068,10 @@ init_pciata(struct pci_device *pci, u8 prog_if)
         port2 = PORT_ATA1_CTRL_BASE;
         irq = IRQ_ATA1;
     }
-    init_controller(pci, 0, irq, port1, port2, master);
+    if (!piix4_channel_off(pci, 0))
+        init_controller(pci, 0, irq, port1, port2, master);
+    else
+        dprintf(1, "PIIX4 primary IDE channel off\n");
 
     if (prog_if & 4) {
         port1 = pci_enable_iobar(pci, PCI_BASE_ADDRESS_2);
@@ -1077,7 +1084,10 @@ init_pciata(struct pci_device *pci, u8 prog_if)
         port2 = PORT_ATA2_CTRL_BASE;
         irq = IRQ_ATA2;
     }
-    init_controller(pci, 1, irq, port1, port2, master ? master + 8 : 0);
+    if (!piix4_channel_off(pci, 1))
+        init_controller(pci, 1, irq, port1, port2, master ? master + 8 : 0);
+    else
+        dprintf(1, "PIIX4 secondary IDE channel off\n");
 }
 
 static void
@@ -1132,6 +1142,7 @@ ata_setup(void)
 
     dprintf(3, "init hard drives\n");
 
+    piix4_read_options();
     SpinupEnd = timer_calc(IDE_TIMEOUT);
     ata_scan();
 

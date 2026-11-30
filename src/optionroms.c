@@ -378,6 +378,11 @@ optionrom_setup(void)
             pci->class == PCI_CLASS_DISPLAY_OTHER ||
             pci->have_driver)
             continue;
+        if (pci->class >> 8 == PCI_BASE_CLASS_NETWORK
+            && !boot_network_rom_wanted()) {
+            dprintf(1, "Network option rom of %pP not run (CMOS)\n", pci);
+            continue;
+        }
         init_pcirom(pci, 0, sources);
     }
 

@@ -40,6 +40,32 @@ static const u8 piix4_pio_timing[5][2] = {
 // Slowest PIO timing that satisfies multiword DMA modes 0-2.
 static const u8 piix4_mwdma_pio[3] = { 0, 3, 4 };
 
+// CMOS options of the PIIX4 drives (coreboot option table), by drive
+// number (channel * 2 + slave): ide_*_master/slave Disable hides a drive
+// from the BIOS; ide_*_mode limits its transfer mode.
+enum { IDE_MODE_AUTO, IDE_MODE_PIO, IDE_MODE_MWDMA };
+static u8 PiixDriveOff[4], PiixDriveMode[4];
+
+void
+piix4_read_options(void)
+{
+    if (!CONFIG_ATA_PIIX4)
+        return;
+    static const char * const names[8] = {
+        "ide_pri_master", "ide_pri_slave", "ide_sec_master", "ide_sec_slave",
+        "ide_pri_master_mode", "ide_pri_slave_mode",
+        "ide_sec_master_mode", "ide_sec_slave_mode",
+    };
+    int v[8], i;
+    if (!cmos_option_values(names, v, 8))
+        return;
+    for (i = 0; i < 4; i++) {
+        PiixDriveOff[i] = v[i] == 1;
+        PiixDriveMode[i] = v[4 + i] > 0 && v[4 + i] <= IDE_MODE_MWDMA
+            ? v[4 + i] : IDE_MODE_AUTO;
+    }
+}
+
 static int
 is_piix4_ide(struct pci_device *pci)
 {
@@ -106,8 +132,10 @@ piix4_setup_drive(struct atadrive_s *adrive, u16 *buffer, int isatapi)
     // DMA mode and the PIIX4 timings, as PC BIOSes do, and corrupts data
     // otherwise. The BIOS itself still transfers in PIO.
     int udma = -1, mwdma = -1;
-    if (CONFIG_ATA_PIIX4_DMA) {
-        udma = ata_best_udma(buffer);
+    int mode = PiixDriveMode[devid];
+    if (CONFIG_ATA_PIIX4_DMA && mode != IDE_MODE_PIO) {
+        if (mode != IDE_MODE_MWDMA)
+            udma = ata_best_udma(buffer);
         if (udma >= 0 && ata_set_xfer_mode(adrive, 0x40 | udma) < 0)
             udma = -1;
         if (udma < 0) {
@@ -175,4 +203,23 @@ piix4_setup_drive(struct atadrive_s *adrive, u16 *buffer, int isatapi)
             , adrive->chan_gf->ataid, slave, pio
             , udma >= 0 ? "UDMA" : (mwdma >= 0 ? "MWDMA" : "no DMA")
             , udma >= 0 ? udma : mwdma, idetim, udmactl);
+}
+
+// A drive hidden by its CMOS option (ide_*_master/slave Disable).
+int
+piix4_drive_off(struct ata_channel_s *chan_gf, u8 slave)
+{
+    if (!CONFIG_ATA_PIIX4 || !is_piix4_ide(chan_gf->pci_tmp))
+        return 0;
+    return PiixDriveOff[chan_gf->chanid * 2 + slave];
+}
+
+// A channel whose decoding the firmware turned off (IDETIM bit 15, as
+// coreboot leaves a channel disabled in its setup).
+int
+piix4_channel_off(struct pci_device *pci, int chan)
+{
+    if (!CONFIG_ATA_PIIX4 || !is_piix4_ide(pci))
+        return 0;
+    return !(pci_config_readw(pci->bdf, PIIX4_IDETIM + chan * 2) & 0x8000);
 }

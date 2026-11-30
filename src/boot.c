@@ -494,6 +494,20 @@ loadCmosBootOrder(void)
     CmosBootOrder = 1;
 }
 
+// CMOS network_rom (coreboot option table): option ROMs of network cards
+// run at all (1 Enable), never (2 Disable), or only when boot1..boot4 name
+// Network (0 Auto). Without the option they run, as before.
+int
+boot_network_rom_wanted(void)
+{
+    int v = cmos_option("network_rom", 1);
+    if (v == 2)
+        return 0;
+    if (v == 0 && CmosBootOrder && BootClassRank[3] == CLASS_OFF)
+        return 0;
+    return 1;
+}
+
 void
 boot_init(void)
 {
@@ -771,6 +785,12 @@ interactive_bootmenu(void)
     }
 
     int menutime = romfile_loadint("etc/boot-menu-wait", DEFAULT_BOOTMENU_WAIT);
+    // CMOS boot_menu_wait (coreboot option table): value 0 keeps the wait
+    // above; there is no "no wait" choice, so F2/DEL always reach the setup.
+    static const int cmoswait[] = { 0, 1000, 2000, 3000, 5000, 10000 };
+    int cw = cmos_option("boot_menu_wait", 0);
+    if (cw > 0 && cw < ARRAY_SIZE(cmoswait))
+        menutime = cmoswait[cw];
     int menukey = romfile_loadint("etc/boot-menu-key", 1);
     int scan_code;
     if (menutime >= 0) {
