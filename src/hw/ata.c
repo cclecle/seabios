@@ -779,6 +779,19 @@ ata_extract_model(char *model, u32 size, u16 *buffer)
     return model;
 }
 
+// Set a transfer mode (SET FEATURES 03h, mode in the sector count).
+// Returns the drive status (>= 0) on success, a negative value on failure.
+int
+ata_set_xfer_mode(struct atadrive_s *adrive, u8 mode)
+{
+    struct ata_pio_command cmd;
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.command = ATA_CMD_SET_FEATURES;
+    cmd.feature = 0x03; // Set transfer mode
+    cmd.sector_count = mode;
+    return ata_cmd_nondata(adrive, &cmd);
+}
+
 // Common init code between ata and atapi
 static struct atadrive_s *
 init_atadrive(struct atadrive_s *dummy, u16 *buffer)
@@ -812,6 +825,7 @@ init_drive_atapi(struct atadrive_s *dummy, u16 *buffer)
     adrive->drive.type = DTYPE_ATA_ATAPI;
     adrive->drive.blksize = CDROM_SECTOR_SIZE;
     adrive->drive.sectors = (u64)-1;
+    piix4_setup_drive(adrive, buffer, 1);
     u8 iscd = ((buffer[0] >> 8) & 0x1f) == 0x05;
     char model[MAXMODEL+1];
     char *desc = znprintf(MAXDESCSIZE
@@ -852,6 +866,7 @@ init_drive_ata(struct atadrive_s *dummy, u16 *buffer)
         return NULL;
     adrive->drive.type = DTYPE_ATA;
     adrive->drive.blksize = DISK_SECTOR_SIZE;
+    piix4_setup_drive(adrive, buffer, 0);
 
     adrive->drive.pchs.cylinder = buffer[1];
     adrive->drive.pchs.head = buffer[3];

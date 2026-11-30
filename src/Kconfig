@@ -155,6 +155,25 @@ menu "Hardware support"
         default n
         help
             Detect and try to use ATA bus mastering DMA controllers.
+    config ATA_PIIX4
+        depends on ATA
+        bool "Intel PIIX4 IDE: set up transfer modes for the OS"
+        default n
+        help
+            On an Intel PIIX4 (82371AB) IDE controller, set each drive's
+            best PIO mode and program the PIIX4 timings to match. An
+            operating system that keeps the BIOS setup (the Windows 9x IDE
+            driver) needs it; others program the controller themselves.
+            Also skips a channel whose decoding the firmware turned off.
+            Other controllers are not affected.
+    config ATA_PIIX4_DMA
+        depends on ATA_PIIX4
+        bool "Intel PIIX4 IDE: also set up DMA modes for the OS"
+        default n
+        help
+            Also program the best Ultra DMA/33 or multiword DMA mode of
+            each drive and mark it DMA capable for the operating system.
+            The BIOS itself still transfers in PIO.
     config ATA_PIO32
         depends on ATA
         bool "ATA 32bit PIO"

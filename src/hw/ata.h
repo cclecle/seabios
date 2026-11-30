@@ -28,6 +28,10 @@ int ata_extract_version(u16 *buffer);
 int ata_process_op(struct disk_op_s *op);
 int ata_atapi_process_op(struct disk_op_s *op);
 void ata_setup(void);
+int ata_set_xfer_mode(struct atadrive_s *adrive, u8 mode);
+
+// ata_piix.c
+void piix4_setup_drive(struct atadrive_s *adrive, u16 *buffer, int isatapi);
 
 #define PORT_ATA2_CMD_BASE     0x0170
 #define PORT_ATA1_CMD_BASE     0x01f0
