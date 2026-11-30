@@ -19,6 +19,8 @@ struct pnpheader {
     u32 prot_database;
 } PACKED;
 
+#define PNP_SUCCESS            0x00
 #define FUNCTION_NOT_SUPPORTED 0x82
+#define PNP_INVALID_HANDLE     0x83
 
 #endif // pnpheader.h

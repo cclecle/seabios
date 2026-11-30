@@ -77,6 +77,17 @@ struct cb_cbmem_ref {
     u64 cbmem_addr;
 };
 
+// One record per CBMEM entry (coreboot LB_TAG_CBMEM_ENTRY).
+struct cb_cbmem_entry {
+    u32 tag;
+    u32 size;
+    u64 address;
+    u32 entry_size;
+    u32 id;
+};
+
+#define CB_TAG_CBMEM_ENTRY 0x31
+
 #define CB_TAG_CBMEM_CONSOLE 0x17
 
 struct cbmem_console {
@@ -157,6 +168,30 @@ find_cb_table(void)
             return NULL;
     }
     return cbh;
+}
+
+// Address and size of the CBMEM entry with the given id, or NULL.
+void *
+coreboot_cbmem_entry(u32 id, u32 *size)
+{
+    if (!CONFIG_COREBOOT)
+        return NULL;
+    struct cb_header *cbh = find_cb_table();
+    if (!cbh)
+        return NULL;
+    char *tbl = (char *)cbh + sizeof(*cbh);
+    u32 count = cbh->table_entries;
+    int i;
+    for (i=0; i<count; i++) {
+        struct cb_cbmem_entry *e = (void*)tbl;
+        tbl += e->size;
+        if (e->tag == CB_TAG_CBMEM_ENTRY && e->id == id
+            && e->address < 0x100000000ULL) {
+            *size = e->entry_size;
+            return (void*)(u32)e->address;
+        }
+    }
+    return NULL;
 }
 
 static struct cb_memory *CBMemTable;
