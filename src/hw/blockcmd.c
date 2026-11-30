@@ -5,6 +5,7 @@
 //
 // This file may be distributed under the terms of the GNU LGPLv3 license.
 
+#include "biosvar.h" // GET_GLOBAL
 #include "block.h" // struct disk_op_s
 #include "blockcmd.h" // struct cdb_request_sense
 #include "byteorder.h" // be32_to_cpu
@@ -162,6 +163,10 @@ scsi_is_read(struct disk_op_s *op)
         !MODESEGMENT && op->command == CMD_SCSI && op->blocksize);
 }
 
+// Time to wait for media while a CD drive spins up (etc/cdrom-medium-wait,
+// loaded at POST by cdrom_prepboot), 0 = three quick tries.
+u32 CdromMediumWait VARFSEG;
+
 // Check if a SCSI device is ready to receive commands
 int
 scsi_is_ready(struct disk_op_s *op)
@@ -175,6 +180,11 @@ scsi_is_ready(struct disk_op_s *op)
     int tries = 3;
     int in_progress = 0;
     u32 end = timer_calc(5000);
+    // Some old CD-ROM drives report MEDIUM NOT PRESENT while still spinning
+    // up the disc. With etc/cdrom-medium-wait (ms), keep retrying every
+    // 500 ms up to that time instead of giving up after 3 quick tries.
+    int medwait = GET_GLOBAL(CdromMediumWait);
+    u32 medend = 0;
     for (;;) {
         if (timer_check(end)) {
             dprintf(1, "test unit ready failed\n");
@@ -193,6 +203,20 @@ scsi_is_ready(struct disk_op_s *op)
             continue;
 
         // Sense succeeded.
+        if (sense.asc == 0x3a && medwait) { /* MEDIUM NOT PRESENT, waiting */
+            if (!medend) {
+                dprintf(1, "Device reports MEDIUM NOT PRESENT, waiting up to"
+                        " %d ms\n", medwait);
+                medend = timer_calc(medwait);
+                end = medend;
+            }
+            if (timer_check(medend)) {
+                dprintf(1, "No medium after %d ms\n", medwait);
+                return -1;
+            }
+            msleep(500);
+            continue;
+        }
         if (sense.asc == 0x3a) { /* MEDIUM NOT PRESENT */
             tries--;
             dprintf(1, "Device reports MEDIUM NOT PRESENT - %d tries left\n",

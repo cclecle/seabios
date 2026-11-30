@@ -12,6 +12,7 @@
 #include "hw/blockcmd.h" // CDB_CMD_REQUEST_SENSE
 #include "malloc.h" // free
 #include "output.h" // dprintf
+#include "romfile.h" // romfile_loadint
 #include "std/disk.h" // DISK_RET_SUCCESS
 #include "string.h" // memset
 #include "util.h" // cdrom_prepboot
@@ -105,6 +106,7 @@ cdemu_process_op(struct disk_op_s *op)
 void
 cdrom_prepboot(void)
 {
+    CdromMediumWait = romfile_loadint("etc/cdrom-medium-wait", 0);
     if (!CONFIG_CDROM_EMU)
         return;
     if (!CDCount)
