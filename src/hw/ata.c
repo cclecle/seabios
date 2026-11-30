@@ -582,6 +582,52 @@ ata_process_op(struct disk_op_s *op)
 
 #define CDROM_CDB_SIZE 12
 
+// Read the data phase of an ATAPI packet command in PIO mode, honouring the
+// byte count the drive reports in the cylinder registers for each DRQ
+// block. A drive may hand over less than the limit given in the command
+// (old drives do when their buffer is busy); Linux reads the count too.
+static int
+atapi_pio_read(struct disk_op_s *op, u16 iobase1, u16 iobase2, int blocksize)
+{
+    u32 left = op->count * blocksize;
+    void *buf_fl = op->buf_fl;
+    int status = ATA_CB_STAT_DRQ;
+    while (status & ATA_CB_STAT_DRQ) {
+        u32 bc = inb(iobase1 + ATA_CB_CL) | (inb(iobase1 + ATA_CB_CH) << 8);
+        if (!bc) {
+            dprintf(6, "atapi_pio_read: zero byte count\n");
+            return -8;
+        }
+        u32 take = bc < left ? bc : left;
+        if (take >= 2)
+            insw_fl(iobase1, buf_fl, take / 2);
+        if (take & 1) {
+            u16 w = inw(iobase1);
+            SET_FLATPTR(*(u8*)(buf_fl + take - 1), (u8)w);
+        }
+        buf_fl += take;
+        left -= take;
+        // Drain what does not fit in the caller's buffer.
+        u32 extra = (bc + 1) / 2 - (take + 1) / 2;
+        while (extra--)
+            inw(iobase1);
+
+        status = pause_await_not_bsy(iobase1, iobase2);
+        if (status < 0)
+            return status;
+        if (status & ATA_CB_STAT_ERR) {
+            dprintf(6, "atapi_pio_read: error (status=%02x err=%02x)\n"
+                    , status, inb(iobase1 + ATA_CB_ERR));
+            return -2;
+        }
+    }
+    if (left) {
+        dprintf(6, "atapi_pio_read: %d bytes missing\n", left);
+        return -7;
+    }
+    return 0;
+}
+
 // Low-level atapi command transmit function.
 int
 ata_atapi_process_op(struct disk_op_s *op)
@@ -643,7 +689,7 @@ ata_atapi_process_op(struct disk_op_s *op)
             goto fail;
         }
 
-        ret = ata_pio_transfer(op, 0, blocksize);
+        ret = atapi_pio_read(op, iobase1, iobase2, blocksize);
     }
 
 fail:
