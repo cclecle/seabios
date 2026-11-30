@@ -324,8 +324,19 @@ ps2_command(int aux, int command, u8 *param)
 {
     dprintf(7, "ps2_command aux=%d cmd=%x\n", aux, command);
     int ret = __ps2_command(aux, command, param);
-    if (ret)
+    if (ret) {
         dprintf(2, "ps2 command %x failed (aux=%d)\n", command, aux);
+        if (MODE16) {
+            // After the boot menu (DOS, KEYB, Windows 98 start-up): show it.
+            rdscreen_puts(aux ? "PS2 mouse command " : "PS2 keyboard command ");
+            rdscreen_hex(command, 4);
+            rdscreen_puts(" failed: code ");
+            rdscreen_hex(ret, 2);
+            rdscreen_puts(" status ");
+            rdscreen_hex(inb(PORT_PS2_STATUS), 2);
+            rdscreen_puts("\n");
+        }
+    }
     return ret;
 }
 
