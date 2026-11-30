@@ -65,6 +65,15 @@ endchoice
         default y
         help
             Support showing a graphical boot splash screen.
+    config CMOS_SETUP
+        depends on COREBOOT && BOOTMENU
+        bool "Tiny CMOS setup (coreboot option table)"
+        default n
+        help
+            F2 or DEL at the boot prompt edits coreboot's CMOS options described
+            by the CBFS file cmos_layout.bin, then hard-resets. SeaBIOS also
+            takes its own options from there (boot order, boot menu wait,
+            floppy, IDE drives, PS/2 mouse, USB, keyboard).
     config BOOTORDER
         depends on BOOT
         bool "Boot ordering"

@@ -39,7 +39,7 @@ SRCBOTH=misc.c stacks.c output.c string.c block.c cdrom.c disk.c	\
 SRC16=$(SRCBOTH)
 SRC32FLAT=$(SRCBOTH) post.c e820map.c malloc.c romfile.c x86.c		\
     optionroms.c pmm.c font.c boot.c bootsplash.c jpeg.c bmp.c		\
-    tcgbios.c sha1.c hw/pcidevice.c hw/ahci.c hw/pvscsi.c		\
+    cmos_setup.c tcgbios.c sha1.c hw/pcidevice.c hw/ahci.c hw/pvscsi.c	\
     hw/usb-xhci.c hw/usb-hub.c hw/sdcard.c fw/coreboot.c		\
     fw/lzmadecode.c fw/multiboot.c fw/csm.c fw/biostables.c		\
     fw/paravirt.c fw/shadow.c fw/pciinit.c fw/smm.c fw/smp.c		\
